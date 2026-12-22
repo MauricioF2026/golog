@@ -1,4 +1,3 @@
-<script>
 
   // URL de tu Web App
   const WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbwh6OF7H1BiaCEHfPS_Fq-GMe0GwKnzE0abf80gwsEOwn47W7WLsMqbakAdEoG3fvbETw/exec';
@@ -310,6 +309,23 @@
 
   let currentLang = 'es';
 
+  i18n.ja = {title:'囲碁プレイヤーマップ',subtitle:'国・地域・棋力・性別で絞り込めます。色は性別、数字は人数を表します。',label_country:'国',label_region:'地域・都道府県',label_rank:'棋力',label_rank_form:'棋力（級・段）',label_name:'名前またはニックネーム',label_gender:'性自認を選んでください',label_gender_filter:'性別で地図を絞り込む：',gender_all:'すべて',gender_male:'男性',gender_female:'女性',gender_nb:'ノンバイナリー',gender_trans:'トランスジェンダー',label_ogs:'OGSのユーザー名（任意）',label_email:'連絡用メール（任意）',label_comment:'コメント',btn_use_location:'現在地を使う',btn_submit:'送信',note_location:'ブラウザが位置情報の許可を求めます。地図をクリックして選ぶこともできます。',label_lat:'緯度',label_lng:'経度',forum_button:'掲示板・お知らせ',note_contact:'お問い合わせ・データの修正はメールで：',form_title:'プロフィールを登録',form_subtitle:'囲碁プレイヤーとしておおよその場所を登録します。',country_all:'すべて',country_select:'国を選択',region_all:'すべて',region_select:'地域を選択',rank_all:'すべて',rank_ddk:'DDK（19級〜10級）',rank_sdk:'SDK（9級〜1級）',rank_dan:'有段者（初段以上）',rank_unspecified:'未指定',legend_text:'性別の色：⚫ 男性 · ⚪ 女性 · 🟣 ノンバイナリー · 🟦 トランスジェンダー'};
+  const MSG = {
+    es: ['Sin rango','Tu ubicación aproximada','Punto elegido','Revisa nombre, país y coordenadas.','Ficha enviada.','Error al enviar. Intenta nuevamente.','No se pudo obtener la ubicación.'],
+    en: ['No rank','Your approximate location','Selected point','Check name, country and coordinates.','Profile sent.','Could not send. Try again.','Could not get your location.'],
+    fr: ['Sans niveau','Votre position approximative','Point choisi','Vérifiez le nom, le pays et les coordonnées.','Fiche envoyée.','Échec de l’envoi. Réessayez.','Position introuvable.'],
+    de: ['Ohne Rang','Dein ungefährer Standort','Gewählter Punkt','Name, Land und Koordinaten prüfen.','Eintrag gesendet.','Senden fehlgeschlagen. Erneut versuchen.','Standort nicht ermittelbar.'],
+    ja: ['棋力未設定','おおよその現在地','選択した地点','名前・国・座標を確認してください。','送信しました。','送信できませんでした。もう一度お試しください。','現在地を取得できません。']
+  };
+  function msg(i) { return (MSG[currentLang] || MSG.es)[i]; }
+  function countryName(code) {
+    try { return new Intl.DisplayNames([currentLang], { type: 'region' }).of(code); }
+    catch (e) { return countryNames[code] || code; }
+  }
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  }
+
   function applyTranslations(lang) {
     currentLang = lang;
     const dict = i18n[lang] || i18n.es;
@@ -374,7 +390,9 @@
   const iconDefault = iconMale;
 
   function buildPopupHtml(p) {
-    const rank = p.rank ? p.rank.toUpperCase() : 'Sin rango';
+    p = Object.fromEntries(Object.entries(p).map(([k, v]) => [k, esc(v)]));
+    if (p.ogs && !/^https?:/i.test(p.ogs)) p.ogs = 'https://online-go.com/search?q=' + encodeURIComponent(p.ogs);
+    const rank = p.rank ? p.rank.toUpperCase() : msg(0);
     const country = p.country || '';
     const region = p.region || '';
     const meta = [country, region, rank].filter(Boolean).join(' · ');
@@ -465,7 +483,7 @@
       if (!code) {
         opt.textContent = (i18n[currentLang] || i18n.es).country_all;
       } else {
-        const name = countryNames[code] || code;
+        const name = countryName(code);
         const c = countryCounts[code] || 0;
         opt.textContent = `${name} (${code}) (${c})`;
       }
@@ -524,7 +542,7 @@
     });
 
     if (bounds.length) {
-      map.fitBounds(bounds, { padding: [30, 30] });
+      map.fitBounds(bounds, { padding: [30, 30], maxZoom: 8 });
     }
   }
 
@@ -657,7 +675,7 @@
           })
         })
           .addTo(map)
-          .bindPopup('<strong>Tu ubicación aproximada</strong><br>Pulsa "Enviar ficha" para registrarla.')
+          .bindPopup(msg(1))
           .openPopup();
 
         map.setView([lat, lng], 13);
@@ -666,7 +684,7 @@
         btnUseLocation.textContent = dict.btn_use_location;
       },
       err => {
-        alert('No se pudo obtener la ubicación (' + err.message + ').');
+        alert(msg(6));
         btnUseLocation.disabled = false;
         btnUseLocation.textContent = dict.btn_use_location;
       },
@@ -695,7 +713,7 @@
       })
     })
       .addTo(map)
-      .bindPopup('<strong>Punto elegido</strong><br>Pulsa "Enviar ficha" para registrarlo.')
+      .bindPopup(msg(2))
       .openPopup();
   });
 
@@ -716,8 +734,8 @@
     const genderInput = document.querySelector('input[name="player-gender"]:checked');
     const gender = genderInput ? genderInput.value : '';
 
-    if (!name || !country || !region || isNaN(lat) || isNaN(lng)) {
-      alert('Revisa nombre, país, región y coordenadas.');
+    if (!name || !country || (!region && regionsByCountry[country]) || isNaN(lat) || isNaN(lng)) {
+      alert(msg(3));
       return;
     }
 
@@ -763,9 +781,9 @@
       renderPlayers();
 
       form.reset();
-      alert('Ficha enviada. Registro existoso.');
+      alert(msg(4));
     } catch (err) {
-      alert('Error al enviar. Intenta nuevamente.');
+      alert(msg(5));
       console.log(err);
     }
   });
